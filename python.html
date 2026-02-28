@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/theme/dracula.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/python/python.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/skulpt.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/skulpt-stdlib.js"></script>
+
+<style>
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; background: #0a0a0a; position: fixed; width: 100%; }
+body { display: flex; flex-direction: column; font-family: -apple-system, sans-serif; }
+#topbar { flex: 0 0 auto; display: flex; background: #1a1a1a; padding: 6px; gap: 4px; overflow-x: auto; border-bottom: 1px solid #333; }
+.btn { flex-shrink: 0; padding: 0 12px; height: 34px; border:none; background:#333; color:white; font-size:12px; border-radius:6px; cursor: pointer; }
+#tab-bar { flex: 0 0 auto; display: flex; background: #121212; overflow-x: auto; padding: 4px 4px 0 4px; gap: 2px; }
+.tab { background: #1e1e1e; padding: 8px 12px; border-radius: 6px 6px 0 0; font-size: 11px; white-space: nowrap; border: 1px solid #333; border-bottom: none; display: flex; align-items: center; }
+.tab.active { background: #282a36; color: #50fa7b; border-bottom: 2px solid #50fa7b; }
+.screen { flex: 1 1 auto; display: none; flex-direction: column; overflow: hidden; }
+.show { display: flex; }
+.CodeMirror { flex: 1; font-size: 15px; height: 100% !important; }
+#runScreen { padding: 8px; background: #000; flex: 1; }
+#terminal-container { height: 100%; display: flex; flex-direction: column; border: 1px solid #333; border-radius: 8px; background: #111; overflow: hidden; }
+#terminal { flex: 1; padding: 10px; color: #50fa7b; font-family: monospace; font-size: 14px; overflow-y: auto; white-space: pre-wrap; -webkit-overflow-scrolling: touch; }
+/* Style cho ô nhập liệu trong Terminal */
+.term-in { background: transparent; border: none; color: #fff; outline: none; font-family: monospace; font-size: 14px; width: 100%; caret-color: #50fa7b; }
+#keybar { flex: 0 0 auto; background: #1a1a1a; display: flex; overflow-x: auto; padding: 8px; border-top: 1px solid #333; }
+.keybtn { font-size: 16px; padding: 12px 18px; margin-right: 6px; background:#333; color:white; border:none; border-radius:8px; flex-shrink: 0; }
+</style>
+</head>
+<body>
+
+<div id="topbar">
+    <button class="btn" onclick="runCode()" style="background:#28a745">▶ Run</button>
+    <button class="btn" onclick="saveFile()">Save</button>
+    <button class="btn" onclick="openFile()">Open</button>
+    <button class="btn" onclick="showCode()">Editor</button>
+    <button class="btn" onclick="showRun()">Term</button>
+</div>
+
+<div id="tab-bar">
+    <div id="tabs-container" style="display:flex; gap:2px;"></div>
+    <div id="add-tab" onclick="addNewTab()" style="padding: 5px 15px; color: #888; cursor: pointer;">+</div>
+</div>
+
+<div id="codeScreen" class="screen show">
+    <textarea id="code"></textarea>
+    <div id="keybar"></div>
+</div>
+
+<div id="runScreen" class="screen">
+    <div id="terminal-container">
+        <div id="terminal"></div>
+    </div>
+</div>
+
+<input type="file" id="fileInput" style="display:none" accept=".py">
+
+<script>
+/* DỮ LIỆU LOCAL STORAGE */
+let savedTabs = localStorage.getItem('py_tabs_fix_v4');
+let savedActiveId = localStorage.getItem('py_active_id_fix_v4');
+let tabs = savedTabs ? JSON.parse(savedTabs) : [{ id: 1, name: "main.py", content: "name = input('Nhập tên: ')\nprint('Chào ' + name)" }];
+let activeTabId = savedActiveId ? parseInt(savedActiveId) : 1;
+let tabCount = tabs.length > 0 ? Math.max(...tabs.map(t => t.id)) : 1;
+
+var editor = CodeMirror.fromTextArea(document.getElementById("code"), {
+    mode: "python", theme: "dracula", lineNumbers: true, indentUnit: 4, tabSize: 4, lineWrapping: true, inputStyle: "contenteditable"
+});
+
+function saveToLocal() {
+    const currentTab = tabs.find(t => t.id === activeTabId);
+    if (currentTab) currentTab.content = editor.getValue();
+    localStorage.setItem('py_tabs_fix_v4', JSON.stringify(tabs));
+    localStorage.setItem('py_active_id_fix_v4', activeTabId);
+}
+editor.on("change", saveToLocal);
+
+/* TAB MANAGEMENT */
+function renderTabs() {
+    const container = document.getElementById("tabs-container");
+    container.innerHTML = "";
+    tabs.forEach(tab => {
+        const div = document.createElement("div");
+        div.className = `tab ${tab.id === activeTabId ? 'active' : ''}`;
+        div.innerHTML = `<span>${tab.name}</span> <span onclick="closeTab(event, ${tab.id})" style="margin-left:8px;color:#ff5555">×</span>`;
+        div.onclick = () => switchTab(tab.id);
+        container.appendChild(div);
+    });
+}
+function addNewTab(name = null, content = "") { tabCount++; tabs.push({ id: tabCount, name: name || `file${tabCount}.py`, content: content || "" }); switchTab(tabCount); }
+function switchTab(id) { const oldTab = tabs.find(t => t.id === activeTabId); if (oldTab) oldTab.content = editor.getValue(); activeTabId = id; const nextTab = tabs.find(t => t.id === activeTabId); if (nextTab) { editor.setValue(nextTab.content); renderTabs(); showCode(); saveToLocal(); } }
+function closeTab(e, id) { e.stopPropagation(); if (tabs.length === 1) return; tabs = tabs.filter(t => t.id !== id); if (activeTabId === id) activeTabId = tabs[0].id; editor.setValue(tabs.find(t => t.id === activeTabId).content); renderTabs(); saveToLocal(); }
+
+function showCode(){ document.getElementById("codeScreen").classList.add("show"); document.getElementById("runScreen").classList.remove("show"); setTimeout(()=>editor.refresh(),50); }
+function showRun(){ document.getElementById("runScreen").classList.add("show"); document.getElementById("codeScreen").classList.remove("show"); }
+
+/* FIX LỖI INPUT() CHUYÊN NGHIỆP */
+function outf(text) {
+    const term = document.getElementById("terminal");
+    term.appendChild(document.createTextNode(text));
+    term.scrollTop = term.scrollHeight;
+}
+
+function builtinRead(x) {
+    if (Sk.builtinFiles === undefined || Sk.builtinFiles["files"][x] === undefined) throw "File not found: '" + x + "'";
+    return Sk.builtinFiles["files"][x];
+}
+
+// Hàm này sẽ ngăn cản Skulpt gọi window.prompt
+function customInput(prompt) {
+    return new Promise((resolve) => {
+        const term = document.getElementById("terminal");
+        // In câu hỏi ra terminal
+        term.appendChild(document.createTextNode(prompt));
+        
+        // Tạo ô input ngay tại đó
+        const inputArea = document.createElement("input");
+        inputArea.className = "term-in";
+        inputArea.type = "text";
+        inputArea.autofocus = true;
+        
+        term.appendChild(inputArea);
+        inputArea.focus(); // iPhone 6 cần focus này để hiện bàn phím
+
+        inputArea.onkeydown = function(e) {
+            if (e.key === "Enter") {
+                const val = inputArea.value;
+                inputArea.remove(); // Xóa ô input sau khi nhập xong
+                term.appendChild(document.createTextNode(val + "\n")); // In kết quả nhập vào term
+                resolve(val);
+            }
+        };
+    });
+}
+
+function runCode() {
+    const term = document.getElementById("terminal");
+    term.innerHTML = ""; 
+    showRun();
+    
+    Sk.configure({ 
+        output: outf, 
+        read: builtinRead,
+        inputfun: customInput, // SỬ DỤNG HÀM INPUT TỰ CHẾ
+        inputtakesPrompt: true,
+        __future__: Sk.python3 
+    });
+
+    Sk.misceval.asyncToPromise(function() {
+        return Sk.importMainWithBody("<stdin>", false, editor.getValue(), true);
+    }).then(function() {
+        outf("\n>>> Program Finished.");
+    }).catch(function(err) {
+        outf("\nERROR: " + err.toString());
+    });
+}
+
+/* FILE OPS */
+function openFile() { document.getElementById("fileInput").value = ""; document.getElementById("fileInput").click(); }
+document.getElementById("fileInput").onchange = function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(evt) { addNewTab(file.name, evt.target.result); };
+    reader.readAsText(file);
+};
+function saveFile() {
+    const currentTab = tabs.find(t => t.id === activeTabId);
+    const blob = new Blob([editor.getValue()], {type: "text/plain"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = currentTab.name; a.click();
+}
+
+let keys=["Tab","(",")","[","]","{","}",":","\"","'","+","-","*","/","="];
+keys.forEach(k=>{
+    let b=document.createElement("button"); b.className="keybtn"; b.innerText=k;
+    b.onclick=() => { if(k==="Tab") editor.replaceSelection("    "); else editor.replaceSelection(k); editor.focus(); };
+    document.getElementById("keybar").appendChild(b);
+});
+
+editor.setValue((tabs.find(t => t.id === activeTabId) || tabs[0]).content);
+renderTabs();
+</script>
+</body>
+</html>
