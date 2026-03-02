@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Skulpt IDE</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/theme/dracula.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.js"></script>
@@ -11,21 +12,30 @@
 <script src="https://cdn.jsdelivr.net/npm/skulpt@1.2.0/dist/skulpt-stdlib.js"></script>
 
 <style>
+/* Ép font Consolas cho code và font hệ thống cho nút để tránh lỗi hiển thị trên iOS */
 * { box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+pre, code, .CodeMirror, #terminal, #inline-input { font-family: 'Consolas', 'Monaco', 'Courier New', monospace !important; }
+
 html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; background: #0a0a0a; position: fixed; width: 100%; }
-body { display: flex; flex-direction: column; font-family: -apple-system, sans-serif; }
-#topbar { flex: 0 0 auto; display: flex; background: #1a1a1a; padding: 6px; gap: 4px; overflow-x: auto; border-bottom: 1px solid #333; }
-.btn { flex-shrink: 0; padding: 0 12px; height: 34px; border:none; background:#333; color:white; font-size:12px; border-radius:6px; cursor: pointer; }
+body { display: flex; flex-direction: column; }
+#topbar { flex: 0 0 auto; display: flex; background: #1a1a1a; padding: 6px; gap: 4px; border-bottom: 1px solid #333; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.btn { flex-shrink: 0; padding: 0 12px; height: 34px; border:none; background:#333; color:white; font-size:12px; border-radius:6px; cursor: pointer; font-weight: bold; line-height: 34px; text-align: center; }
+.btn-run { background: #28a745; }
+.btn-stop { background: #dc3545; }
+
 #tab-bar { flex: 0 0 auto; display: flex; background: #121212; overflow-x: auto; padding: 4px 4px 0 4px; gap: 2px; }
-.tab { background: #1e1e1e; padding: 8px 12px; border-radius: 6px 6px 0 0; font-size: 11px; white-space: nowrap; border: 1px solid #333; border-bottom: none; display: flex; align-items: center; }
+.tab { background: #1e1e1e; padding: 8px 12px; border-radius: 6px 6px 0 0; font-size: 11px; white-space: nowrap; border: 1px solid #333; border-bottom: none; display: flex; color: #888; align-items: center; }
 .tab.active { background: #282a36; color: #50fa7b; border-bottom: 2px solid #50fa7b; }
+
 .screen { flex: 1 1 auto; display: none; flex-direction: column; overflow: hidden; }
 .show { display: flex; }
-.CodeMirror { flex: 1; font-size: 15px; height: 100% !important; }
+.CodeMirror { flex: 1; font-size: 16px; height: 100% !important; background: #282a36 !important; }
 #runScreen { padding: 8px; background: #000; flex: 1; }
-#terminal-container { height: 100%; display: flex; flex-direction: column; border: 1px solid #333; border-radius: 8px; background: #111; overflow: hidden; }
-#terminal { flex: 1; padding: 10px; color: #50fa7b; font-family: monospace; font-size: 14px; overflow-y: auto; white-space: pre-wrap; -webkit-overflow-scrolling: touch; }
-.term-in { background: transparent; border: none; color: #fff; outline: none; font-family: monospace; font-size: 14px; width: 100%; caret-color: #50fa7b; }
+#terminal-container { height: 100%; border: 1px solid #333; border-radius: 8px; background: #000; overflow-y: auto; padding: 10px; cursor: text; }
+#terminal { color: #50fa7b; font-size: 15px; white-space: pre-wrap; display: inline; }
+
+#inline-input { background: transparent; border: none; outline: none; color: #fff; font-size: 15px; padding: 0; margin: 0; width: 10px; caret-color: #50fa7b; display: none; }
 #keybar { flex: 0 0 auto; background: #1a1a1a; display: flex; overflow-x: auto; padding: 8px; border-top: 1px solid #333; }
 .keybtn { font-size: 16px; padding: 12px 18px; margin-right: 6px; background:#333; color:white; border:none; border-radius:8px; flex-shrink: 0; }
 </style>
@@ -33,10 +43,10 @@ body { display: flex; flex-direction: column; font-family: -apple-system, sans-s
 <body>
 
 <div id="topbar">
-    <button class="btn" id="run-btn" onclick="runCode()" style="background:#28a745">▶ Run</button>
-    <button class="btn" id="stop-btn" onclick="stopCode()" style="background:#dc3545; display:none;">■ Stop</button>
+    <button class="btn btn-run" onclick="runCode()">▶ RUN</button>
+    <button class="btn btn-stop" onclick="stopCode()">■ STOP</button>
+    <button class="btn" onclick="triggerOpen()">Open</button>
     <button class="btn" onclick="saveFile()">Save</button>
-    <button class="btn" onclick="openFile()">Open</button>
     <button class="btn" onclick="showCode()">Editor</button>
     <button class="btn" onclick="showRun()">Term</button>
 </div>
@@ -52,149 +62,127 @@ body { display: flex; flex-direction: column; font-family: -apple-system, sans-s
 </div>
 
 <div id="runScreen" class="screen">
-    <div id="terminal-container">
+    <div id="terminal-container" onclick="focusInput()">
         <div id="terminal"></div>
+        <input type="text" id="inline-input" spellcheck="false" autocomplete="off">
     </div>
 </div>
 
 <input type="file" id="fileInput" style="display:none" accept=".py">
 
 <script>
-let isRunning = false; // Biến kiểm tra trạng thái đang chạy
-
-/* DỮ LIỆU LOCAL STORAGE */
-let savedTabs = localStorage.getItem('py_tabs_fix_v4');
-let savedActiveId = localStorage.getItem('py_active_id_fix_v4');
-let tabs = savedTabs ? JSON.parse(savedTabs) : [{ id: 1, name: "main.py", content: "import time\nprint('Bắt đầu...')\nfor i in range(10):\n    print(i)\n    time.sleep(0.5)\nprint('Xong!')" }];
-let activeTabId = savedActiveId ? parseInt(savedActiveId) : 1;
-let tabCount = tabs.length > 0 ? Math.max(...tabs.map(t => t.id)) : 1;
+let tabs = JSON.parse(localStorage.getItem('sk_v18_tabs')) || [{ id: 1, name: "main.py", content: "print('Hello Cfyusec!')" }];
+let activeId = parseInt(localStorage.getItem('sk_v18_active')) || 1;
+let killExecution = false;
 
 var editor = CodeMirror.fromTextArea(document.getElementById("code"), {
-    mode: "python", theme: "dracula", lineNumbers: true, indentUnit: 4, tabSize: 4, lineWrapping: true, inputStyle: "contenteditable"
+    mode: "python", theme: "dracula", lineNumbers: true, indentUnit: 4, lineWrapping: true, inputStyle: "contenteditable"
 });
 
-function saveToLocal() {
-    const currentTab = tabs.find(t => t.id === activeTabId);
-    if (currentTab) currentTab.content = editor.getValue();
-    localStorage.setItem('py_tabs_fix_v4', JSON.stringify(tabs));
-    localStorage.setItem('py_active_id_fix_v4', activeTabId);
+function saveLocal() {
+    const cur = tabs.find(t => t.id === activeId);
+    if (cur) cur.content = editor.getValue();
+    localStorage.setItem('sk_v18_tabs', JSON.stringify(tabs));
+    localStorage.setItem('sk_v18_active', activeId);
 }
-editor.on("change", saveToLocal);
+editor.on("change", saveLocal);
 
-function renderTabs() {
-    const container = document.getElementById("tabs-container");
-    container.innerHTML = "";
-    tabs.forEach(tab => {
-        const div = document.createElement("div");
-        div.className = `tab ${tab.id === activeTabId ? 'active' : ''}`;
-        div.innerHTML = `<span>${tab.name}</span> <span onclick="closeTab(event, ${tab.id})" style="margin-left:8px;color:#ff5555">×</span>`;
-        div.onclick = () => switchTab(tab.id);
-        container.appendChild(div);
-    });
-}
-function addNewTab(name = null, content = "") { tabCount++; tabs.push({ id: tabCount, name: name || `file${tabCount}.py`, content: content || "" }); switchTab(tabCount); }
-function switchTab(id) { const oldTab = tabs.find(t => t.id === activeTabId); if (oldTab) oldTab.content = editor.getValue(); activeTabId = id; const nextTab = tabs.find(t => t.id === activeTabId); if (nextTab) { editor.setValue(nextTab.content); renderTabs(); showCode(); saveToLocal(); } }
-function closeTab(e, id) { e.stopPropagation(); if (tabs.length === 1) return; tabs = tabs.filter(t => t.id !== id); if (activeTabId === id) activeTabId = tabs[0].id; editor.setValue(tabs.find(t => t.id === activeTabId).content); renderTabs(); saveToLocal(); }
+function focusInput() { if(document.getElementById("inline-input").style.display === "inline-block") document.getElementById("inline-input").focus(); }
 
-function showCode(){ document.getElementById("codeScreen").classList.add("show"); document.getElementById("runScreen").classList.remove("show"); setTimeout(()=>editor.refresh(),50); }
-function showRun(){ document.getElementById("runScreen").classList.add("show"); document.getElementById("codeScreen").classList.remove("show"); }
-
-function outf(text) {
+async function getTermInput(promptText) {
+    if (killExecution) throw "KeyboardInterrupt";
     const term = document.getElementById("terminal");
-    term.appendChild(document.createTextNode(text));
-    term.scrollTop = term.scrollHeight;
-}
+    term.innerText += promptText;
+    const input = document.getElementById("inline-input");
+    input.style.display = "inline-block";
+    input.value = ""; input.style.width = "10px"; input.focus();
 
-function builtinRead(x) {
-    if (Sk.builtinFiles === undefined || Sk.builtinFiles["files"][x] === undefined) throw "File not found: '" + x + "'";
-    return Sk.builtinFiles["files"][x];
-}
-
-function customInput(prompt) {
     return new Promise((resolve, reject) => {
-        if (!isRunning) reject("Stopped");
-        const term = document.getElementById("terminal");
-        term.appendChild(document.createTextNode(prompt));
-        const inputArea = document.createElement("input");
-        inputArea.className = "term-in";
-        inputArea.type = "text";
-        term.appendChild(inputArea);
-        inputArea.focus();
-        inputArea.onkeydown = function(e) {
+        input.oninput = () => { input.style.width = ((input.value.length + 1) * 9.5) + "px"; };
+        input.onkeydown = (e) => {
             if (e.key === "Enter") {
-                const val = inputArea.value;
-                inputArea.remove();
-                term.appendChild(document.createTextNode(val + "\n"));
+                const val = input.value;
+                input.style.display = "none";
+                term.innerText += val + "\n";
                 resolve(val);
             }
         };
+        const check = setInterval(() => { if (killExecution) { clearInterval(check); input.style.display = "none"; reject("KeyboardInterrupt"); } }, 50);
     });
 }
 
-/* LOGIC DỪNG CODE */
-function stopCode() {
-    isRunning = false;
-    Sk.interrupt = true; // Lệnh ngắt luồng của Skulpt
-    outf("\n[KeyboardInterrupt: Program Stopped]\n");
-    document.getElementById("stop-btn").style.display = "none";
-    document.getElementById("run-btn").style.display = "inline-block";
+function outf(text) {
+    const term = document.getElementById("terminal");
+    term.innerText += text;
+    const container = document.getElementById("terminal-container");
+    container.scrollTop = container.scrollHeight;
 }
+
+function stopCode() { killExecution = true; outf("\nStop code.\n"); }
 
 function runCode() {
-    const term = document.getElementById("terminal");
-    term.innerHTML = ""; 
+    killExecution = false;
+    document.getElementById("terminal").innerText = "";
     showRun();
-    
-    isRunning = true;
-    Sk.interrupt = false; // Reset trạng thái ngắt
-    document.getElementById("run-btn").style.display = "none";
-    document.getElementById("stop-btn").style.display = "inline-block";
-    
-    Sk.configure({ 
-        output: outf, 
-        read: builtinRead,
-        inputfun: customInput,
+    Sk.configure({
+        output: outf,
+        read: (x) => {
+            if (Sk.builtinFiles === undefined || Sk.builtinFiles["files"][x] === undefined) throw "File not found: '" + x + "'";
+            return Sk.builtinFiles["files"][x];
+        },
+        inputfun: getTermInput,
         inputtakesPrompt: true,
-        __future__: Sk.python3,
-        // Kiểm tra ngắt quãng trong quá trình thực thi
-        yieldLimit: 100, 
-        execLimit: Number.POSITIVE_INFINITY 
+        yieldLimit: 100,
+        __future__: Sk.python3
     });
-
-    Sk.misceval.asyncToPromise(function() {
+    Sk.misceval.asyncToPromise(() => {
         return Sk.importMainWithBody("<stdin>", false, editor.getValue(), true);
-    }, {
-        // Hàm callback kiểm tra xem có lệnh dừng không
-        "*" : function() { 
-            if (!isRunning) throw "KeyboardInterrupt";
-        }
-    }).then(function() {
-        outf("\n>>> Program Finished.");
-    }).catch(function(err) {
-        if (err !== "KeyboardInterrupt") {
-            outf("\nERROR: " + err.toString());
-        }
-    }).finally(function() {
-        isRunning = false;
-        document.getElementById("stop-btn").style.display = "none";
-        document.getElementById("run-btn").style.display = "inline-block";
-    });
+    }, { "*" : () => { if (killExecution) throw "KeyboardInterrupt"; } }).then(() => {
+        outf("\n>>> Finished.");
+    }).catch((err) => {
+        if (!err.toString().includes("KeyboardInterrupt")) outf("\n[ERROR]: " + err.toString());
+    }).finally(() => { killExecution = false; });
 }
 
-function openFile() { document.getElementById("fileInput").value = ""; document.getElementById("fileInput").click(); }
-document.getElementById("fileInput").onchange = function(e) {
+/* FIX LỖI OPEN FILE */
+function triggerOpen() {
+    const fileInput = document.getElementById("fileInput");
+    fileInput.value = ""; // Xóa giá trị cũ để onchange luôn chạy
+    fileInput.click();
+}
+
+document.getElementById("fileInput").onchange = (e) => {
     const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = function(evt) { addNewTab(file.name, evt.target.result); };
-    reader.readAsText(file);
+    if (file) {
+        const r = new FileReader();
+        r.onload = (ev) => {
+            addNewTab(file.name, ev.target.result);
+        };
+        r.readAsText(file);
+    }
 };
+
+function renderTabs() {
+    const container = document.getElementById("tabs-container"); container.innerHTML = "";
+    tabs.forEach(t => {
+        const div = document.createElement("div"); div.className = `tab ${t.id === activeId ? 'active' : ''}`;
+        div.innerHTML = `<span>${t.name}</span> <span onclick="closeTab(event, ${t.id})" style="margin-left:8px;color:#ff5555;font-weight:bold">×</span>`;
+        div.onclick = () => switchTab(t.id); container.appendChild(div);
+    });
+}
+function switchTab(id) { saveLocal(); activeId = id; editor.setValue(tabs.find(x => x.id === activeId).content); renderTabs(); }
+function addNewTab(name = null, content = "") { 
+    let id = Date.now(); 
+    tabs.push({ id, name: name || `file_${tabs.length+1}.py`, content }); 
+    switchTab(id); 
+}
+function closeTab(e, id) { e.stopPropagation(); if (tabs.length === 1) return; tabs = tabs.filter(t => t.id !== id); if (activeId === id) activeId = tabs[0].id; switchTab(activeId); }
+function showCode() { document.getElementById("codeScreen").classList.add("show"); document.getElementById("runScreen").classList.remove("show"); setTimeout(()=>editor.refresh(),50); }
+function showRun() { document.getElementById("runScreen").classList.add("show"); document.getElementById("codeScreen").classList.remove("show"); }
+
 function saveFile() {
-    const currentTab = tabs.find(t => t.id === activeTabId);
-    const blob = new Blob([editor.getValue()], {type: "text/plain"});
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = currentTab.name; a.click();
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([editor.getValue()], {type:"text/plain"}));
+    a.download = tabs.find(t=>t.id===activeId).name; a.click();
 }
 
 let keys=["Tab","(",")","[","]","{","}",":","\"","'","+","-","*","/","="];
@@ -204,7 +192,7 @@ keys.forEach(k=>{
     document.getElementById("keybar").appendChild(b);
 });
 
-editor.setValue((tabs.find(t => t.id === activeTabId) || tabs[0]).content);
+editor.setValue((tabs.find(t => t.id === activeId) || tabs[0]).content);
 renderTabs();
 </script>
 </body>
